@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Page Not Found — ScopeLock{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+{% block navbar %}{% endblock %}
+{% block main_class %}auth-main{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+  <div class="auth-card text-center">
+    <div class="error-code">404</div>
+    <h1 class="error-title">Page not found</h1>
+    <p class="error-copy">The page or change request you are looking for does not exist or you do not have access to it.</p>
+    <a href="{% url 'home' %}" class="btn btn-primary">Return to ScopeLock</a>
+  </div>
+</div>
+{% endblock %}

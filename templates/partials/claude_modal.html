@@ -1,0 +1,60 @@
+<div class="modal-backdrop" id="claude-modal" hidden role="dialog" aria-modal="true" aria-labelledby="claude-modal-title">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="claude-modal-title">Connect ScopeLock to Claude</h2>
+        <p class="modal-subtitle">Use your own Claude account to draft change requests directly into ScopeLock via MCP.</p>
+      </div>
+      <button type="button" class="icon-btn" data-close-modal aria-label="Close dialog">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="info-banner info-banner-indigo">
+        <strong>Zero AI inside ScopeLock.</strong> Claude handles natural language understanding and writing using your own Claude plan. ScopeLock stores drafts, calculates INR totals server-side, and hosts client approval links.
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="modal-mcp-url">Remote MCP Endpoint URL</label>
+        <div class="copy-row">
+          <input id="modal-mcp-url" type="text" class="form-control mono" value="{{ mcp_url }}" readonly>
+          <button type="button" class="btn btn-primary" data-copy-target="modal-mcp-url" data-copy-label="MCP URL copied">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            Copy MCP URL
+          </button>
+        </div>
+        <p class="field-hint">This evaluation sandbox accepts draft creation via the <code>create_change_request</code> tool into the demo workspace only. Requests are never auto-published.</p>
+      </div>
+
+      <div class="steps-card">
+        <h3 class="section-mini-title">Setup instructions</h3>
+        <ol class="setup-steps">
+          <li>Open <strong>Claude.ai</strong> and sign in to your account.</li>
+          <li>Navigate to <strong>Settings</strong> &rarr; <strong>Connectors</strong>.</li>
+          <li>Select <strong>Add custom connector</strong>.</li>
+          <li>Enter <strong>ScopeLock</strong> as the connector name.</li>
+          <li>Paste the remote MCP URL above (<code>{{ mcp_url }}</code>).</li>
+          <li>Leave authentication as none / no auth for the evaluation sandbox.</li>
+          <li>Connect and enable <strong>ScopeLock</strong> for your conversation.</li>
+          <li>Start a new chat in Claude and paste the sample prompt below.</li>
+          <li>Return to this dashboard and refresh to review, edit, and publish the draft.</li>
+        </ol>
+        <p class="field-hint">
+          Official guide:
+          <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp" target="_blank" rel="noopener noreferrer" class="text-link">Claude custom connectors documentation</a>
+        </p>
+      </div>
+
+      <div class="field-group">
+        <div class="label-row">
+          <label class="field-label" for="modal-sample-prompt">Sample prompt</label>
+          <button type="button" class="btn btn-secondary btn-sm" data-copy-target="modal-sample-prompt" data-copy-label="Sample prompt copied">Copy prompt</button>
+        </div>
+        <textarea id="modal-sample-prompt" class="form-control form-textarea prompt-box" rows="4" readonly>{{ sample_prompt }}</textarea>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-close-modal>Close</button>
+    </div>
+  </div>
+</div>

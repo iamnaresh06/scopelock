@@ -1,0 +1,345 @@
+{% extends "base.html" %}
+{% load formatting %}
+{% block title %}{{ change_request.reference }} — ScopeLock{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="breadcrumb-bar">
+    <a href="{% url 'dashboard' %}" class="back-link">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      Back to Dashboard
+    </a>
+    <div class="meta-pills">
+      <span class="ref-pill">{{ change_request.reference }}</span>
+      <span class="status-badge status-{{ change_request.status }}">
+        <span class="status-dot" aria-hidden="true"></span>
+        {{ change_request.get_status_display }}
+      </span>
+    </div>
+  </div>
+
+  {% if not is_editable %}
+  <div class="locked-banner locked-{{ change_request.status }}">
+    <div>
+      {% if change_request.status == 'pending' %}
+        <strong>Published &amp; awaiting client decision.</strong> This request is locked so the client reviews the exact scope you published.
+      {% elif change_request.status == 'approved' %}
+        <strong>Approved on {{ change_request.decided_at|date:"M j, Y \a\t g:i A" }}.</strong> This record is permanently locked at {{ change_request.total_amount|inr }}.
+      {% else %}
+        <strong>Declined on {{ change_request.decided_at|date:"M j, Y \a\t g:i A" }}.</strong> This record is permanently locked for audit history.
+      {% endif %}
+    </div>
+    {% if urls.approval_url %}
+    <div class="copy-row copy-row-compact">
+      <input id="locked-approval-url" type="text" class="form-control mono" value="{{ urls.approval_url }}" readonly>
+      <button type="button" class="btn btn-primary" data-copy-target="locked-approval-url" data-copy-label="Approval link copied">Copy Link</button>
+      <a href="{{ urls.approval_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Open Proposal</a>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if is_editable %}
+  <form method="post" action="{% url 'edit_request' change_request.pk %}" id="editor-form" class="editor-layout" data-dirty-watch novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" id="editor-action" value="save">
+
+    <div class="editor-main">
+      <div class="panel panel-padded">
+        <div class="panel-header-inline">
+          <div>
+            <h1 class="panel-title">Edit Change Request</h1>
+            <p class="panel-subtitle">Review and refine the draft details before publishing to your client.</p>
+          </div>
+          <span class="unsaved-badge" id="unsaved-badge" hidden>Unsaved changes</span>
+        </div>
+
+        {% if form.non_field_errors %}
+        <div class="alert alert-error">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label class="field-label" for="{{ form.client_name.id_for_label }}">{{ form.client_name.label }}</label>
+            {{ form.client_name }}
+            {% if form.client_name.errors %}<div class="field-error">{{ form.client_name.errors.0 }}</div>{% endif %}
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="{{ form.project_name.id_for_label }}">{{ form.project_name.label }}</label>
+            {{ form.project_name }}
+            {% if form.project_name.errors %}<div class="field-error">{{ form.project_name.errors.0 }}</div>{% endif %}
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+          {{ form.title }}
+          {% if form.title.errors %}<div class="field-error">{{ form.title.errors.0 }}</div>{% endif %}
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>
+          {{ form.description }}
+          {% if form.description.errors %}<div class="field-error">{{ form.description.errors.0 }}</div>{% endif %}
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label class="field-label" for="{{ form.additional_days.id_for_label }}">{{ form.additional_days.label }}</label>
+            {{ form.additional_days }}
+            {% if form.additional_days.errors %}<div class="field-error">{{ form.additional_days.errors.0 }}</div>{% endif %}
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="{{ form.currency.id_for_label }}">{{ form.currency.label }}</label>
+            {{ form.currency }}
+            <p class="field-hint">Only INR is supported in this MVP.</p>
+            {% if form.currency.errors %}<div class="field-error">{{ form.currency.errors.0 }}</div>{% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="panel panel-padded">
+        <div class="panel-header-inline">
+          <div>
+            <h2 class="panel-title">Deliverables &amp; Pricing</h2>
+            <p class="panel-subtitle">Add, update, or remove out-of-scope features. Totals are recalculated server-side on save.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="add-item-btn" data-max-items="{{ max_items }}">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Add line item
+          </button>
+        </div>
+
+        {{ formset.management_form }}
+
+        {% if formset.non_form_errors %}
+        <div class="alert alert-error">{{ formset.non_form_errors }}</div>
+        {% endif %}
+
+        <div id="line-items-container" class="line-items-list">
+          {% for item_form in formset %}
+          <div class="line-item-card" data-item-row {% if item_form.DELETE.value %}hidden data-deleted="true"{% endif %}>
+            {{ item_form.id }}
+            <div class="line-item-delete-field" hidden>{{ item_form.DELETE }}</div>
+
+            <div class="line-item-top">
+              <div class="line-item-index" aria-hidden="true">#{{ forloop.counter }}</div>
+              <div class="field-group flex-1">
+                <label class="field-label" for="{{ item_form.name.id_for_label }}">{{ item_form.name.label }}</label>
+                {{ item_form.name }}
+                {% if item_form.name.errors %}<div class="field-error">{{ item_form.name.errors.0 }}</div>{% endif %}
+              </div>
+              <div class="field-group item-price-col">
+                <label class="field-label" for="{{ item_form.price.id_for_label }}">{{ item_form.price.label }}</label>
+                {{ item_form.price }}
+                {% if item_form.price.errors %}<div class="field-error">{{ item_form.price.errors.0 }}</div>{% endif %}
+              </div>
+              <button type="button" class="icon-btn icon-btn-danger remove-item-btn" data-remove-item title="Remove line item" aria-label="Remove line item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+              </button>
+            </div>
+
+            <div class="field-group line-item-desc-wrap">
+              <label class="field-label" for="{{ item_form.description.id_for_label }}">{{ item_form.description.label }}</label>
+              {{ item_form.description }}
+              {% if item_form.description.errors %}<div class="field-error">{{ item_form.description.errors.0 }}</div>{% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+
+        <template id="empty-item-template">
+          <div class="line-item-card" data-item-row>
+            {{ formset.empty_form.id }}
+            <div class="line-item-delete-field" hidden>{{ formset.empty_form.DELETE }}</div>
+
+            <div class="line-item-top">
+              <div class="line-item-index" aria-hidden="true">#</div>
+              <div class="field-group flex-1">
+                <label class="field-label" for="{{ formset.empty_form.name.id_for_label }}">Feature / Deliverable</label>
+                {{ formset.empty_form.name }}
+              </div>
+              <div class="field-group item-price-col">
+                <label class="field-label" for="{{ formset.empty_form.price.id_for_label }}">Price (₹)</label>
+                {{ formset.empty_form.price }}
+              </div>
+              <button type="button" class="icon-btn icon-btn-danger remove-item-btn" data-remove-item title="Remove line item" aria-label="Remove line item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+              </button>
+            </div>
+
+            <div class="field-group line-item-desc-wrap">
+              <label class="field-label" for="{{ formset.empty_form.description.id_for_label }}">Description</label>
+              {{ formset.empty_form.description }}
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <aside class="editor-sidebar">
+      <div class="summary-card">
+        <div class="summary-title">Change Request Summary</div>
+        <div class="summary-total-block">
+          <span class="summary-total-label">Additional Cost</span>
+          <strong class="summary-total-value tabular" id="live-total">{{ change_request.total_amount|inr }}</strong>
+        </div>
+
+        <dl class="summary-list">
+          <div class="summary-row">
+            <dt>Additional Timeline</dt>
+            <dd id="live-days">{{ change_request.additional_days|days_label }}</dd>
+          </div>
+          <div class="summary-row">
+            <dt>Features</dt>
+            <dd id="live-item-count">{{ items|length }}</dd>
+          </div>
+          <div class="summary-row">
+            <dt>Currency</dt>
+            <dd>{{ change_request.currency }}</dd>
+          </div>
+          <div class="summary-row">
+            <dt>Publication Status</dt>
+            <dd><span class="status-badge status-draft"><span class="status-dot"></span>Draft</span></dd>
+          </div>
+          <div class="summary-row">
+            <dt>Last Saved</dt>
+            <dd>{{ change_request.updated_at|date:"M j, g:i A" }}</dd>
+          </div>
+        </dl>
+
+        <div class="summary-actions">
+          <button type="submit" class="btn btn-secondary btn-block" id="save-draft-btn">
+            Save Draft
+          </button>
+          <button type="button" class="btn btn-primary btn-block" id="publish-trigger-btn">
+            Publish &amp; Copy Link
+          </button>
+        </div>
+
+        <p class="summary-disclaimer">
+          Publishing validates and saves your latest edits, generates a secure public link, and locks this request from further editing.
+        </p>
+      </div>
+    </aside>
+  </form>
+
+  <div class="modal-backdrop" id="publish-confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 class="modal-title" id="publish-modal-title">Publish {{ change_request.reference }}?</h2>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-copy">
+          Any unsaved edits will be validated and saved first. Once published for <strong id="confirm-publish-total">{{ change_request.total_amount|inr }}</strong>, this request <strong>cannot be edited</strong> so your client always reviews the exact agreed scope.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Keep Editing</button>
+        <button type="button" class="btn btn-primary" id="confirm-publish-btn">Save &amp; Publish</button>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="editor-layout">
+    <div class="editor-main">
+      <div class="panel panel-padded">
+        <div class="readonly-header">
+          <div>
+            <div class="readonly-eyebrow">{{ change_request.client_name }} &middot; {{ change_request.project_name }}</div>
+            <h1 class="panel-title panel-title-lg">{{ change_request.title }}</h1>
+          </div>
+          <div class="readonly-amount tabular">{{ change_request.total_amount|inr }}</div>
+        </div>
+        {% if change_request.description %}
+        <p class="readonly-desc">{{ change_request.description|linebreaksbr }}</p>
+        {% endif %}
+      </div>
+
+      <div class="panel">
+        <div class="panel-header-inline panel-header-bordered">
+          <h2 class="panel-title">Included Deliverables ({{ items|length }})</h2>
+        </div>
+        <div class="proposal-items">
+          {% for item in items %}
+          <div class="proposal-item">
+            <div class="proposal-item-info">
+              <div class="proposal-item-name">{{ item.name }}</div>
+              {% if item.description %}
+              <p class="proposal-item-desc">{{ item.description|linebreaksbr }}</p>
+              {% endif %}
+            </div>
+            <div class="proposal-item-price tabular">{{ item.price|inr }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <aside class="editor-sidebar">
+      <div class="summary-card">
+        <div class="summary-title">Audit Summary</div>
+        <div class="summary-total-block">
+          <span class="summary-total-label">Final Amount</span>
+          <strong class="summary-total-value tabular">{{ change_request.total_amount|inr }}</strong>
+        </div>
+
+        <dl class="summary-list">
+          <div class="summary-row">
+            <dt>Status</dt>
+            <dd>
+              <span class="status-badge status-{{ change_request.status }}">
+                <span class="status-dot"></span>
+                {{ change_request.get_status_display }}
+              </span>
+            </dd>
+          </div>
+          <div class="summary-row">
+            <dt>Additional Timeline</dt>
+            <dd>{{ change_request.additional_days|days_label }}</dd>
+          </div>
+          <div class="summary-row">
+            <dt>Features</dt>
+            <dd>{{ items|length }}</dd>
+          </div>
+          {% if change_request.published_at %}
+          <div class="summary-row">
+            <dt>Published</dt>
+            <dd>{{ change_request.published_at|date:"M j, Y, g:i A" }}</dd>
+          </div>
+          {% endif %}
+          {% if change_request.decided_at %}
+          <div class="summary-row">
+            <dt>Client Decision</dt>
+            <dd>{{ change_request.decided_at|date:"M j, Y, g:i A" }}</dd>
+          </div>
+          {% endif %}
+        </dl>
+
+        {% if urls.approval_url %}
+        <div class="summary-actions">
+          <button type="button" class="btn btn-primary btn-block" data-copy-value="{{ urls.approval_url }}" data-copy-label="Approval link copied">Copy Approval Link</button>
+          <a href="{{ urls.approval_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-block">Open Public Page</a>
+        </div>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% if just_published and urls.approval_url %}
+{% block extra_scripts %}
+<script>
+  window.addEventListener('DOMContentLoaded', function () {
+    if (window.ScopeLock && typeof window.ScopeLock.autoCopy === 'function') {
+      window.ScopeLock.autoCopy('{{ urls.approval_url|escapejs }}');
+    }
+  });
+</script>
+{% endblock %}
+{% endif %}

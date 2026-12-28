@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% load formatting %}
+{% block title %}Dashboard — ScopeLock{% endblock %}
+
+{% block content %}
+<div class="container">
+  <section class="page-header">
+    <div>
+      <h1 class="page-title">Change Requests</h1>
+      <p class="page-subtitle">Manage extra work, client approvals and additional revenue.</p>
+    </div>
+    <div class="header-actions">
+      <a href="{% url 'dashboard' %}" class="btn btn-secondary" data-refresh-btn title="Refresh dashboard">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        Refresh
+      </a>
+      <button type="button" class="btn btn-primary" data-open-modal="claude-modal">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        Create with Claude
+      </button>
+    </div>
+  </section>
+
+  {% if just_published_req %}
+  <div class="published-banner">
+    <div class="published-banner-info">
+      <div class="published-banner-title">{{ just_published_req.reference }} is live and awaiting client approval</div>
+      <p class="published-banner-sub">Share this secure link with {{ just_published_req.client_name }}. No login is required to review or respond.</p>
+    </div>
+    <div class="copy-row copy-row-compact">
+      <input id="banner-approval-url" type="text" class="form-control mono" value="{{ just_published_req.urls.approval_url }}" readonly>
+      <button type="button" class="btn btn-primary" data-copy-target="banner-approval-url" data-copy-label="Approval link copied">Copy Link</button>
+      <a href="{{ just_published_req.urls.approval_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Open</a>
+    </div>
+  </div>
+  {% endif %}
+
+  <section class="metrics-grid" aria-label="Change request metrics">
+    <div class="metric-card">
+      <div class="metric-head">
+        <span class="metric-label">Approved Value</span>
+        <span class="metric-icon metric-icon-approved" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+        </span>
+      </div>
+      <div class="metric-value tabular">{{ metrics.approved_value|inr }}</div>
+      <div class="metric-hint">Total approved scope (not collected payments)</div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-head">
+        <span class="metric-label">Pending Value</span>
+        <span class="metric-icon metric-icon-pending" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        </span>
+      </div>
+      <div class="metric-value tabular">{{ metrics.pending_value|inr }}</div>
+      <div class="metric-hint">{{ metrics.pending_count }} awaiting client decision</div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-head">
+        <span class="metric-label">Draft Requests</span>
+        <span class="metric-icon metric-icon-draft" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        </span>
+      </div>
+      <div class="metric-value tabular">{{ metrics.draft_count }}</div>
+      <div class="metric-hint">Ready for review and publishing</div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-head">
+        <span class="metric-label">Approved Requests</span>
+        <span class="metric-icon metric-icon-indigo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/></svg>
+        </span>
+      </div>
+      <div class="metric-value tabular">{{ metrics.approved_count }}</div>
+      <div class="metric-hint">{{ metrics.declined_count }} declined &middot; {{ metrics.total_count }} total</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="toolbar">
+      <div class="filter-tabs" role="tablist" aria-label="Filter by status">
+        <a href="{% url 'dashboard' %}{% if search_query %}?q={{ search_query|urlencode }}{% endif %}" class="filter-tab {% if not status_filter %}active{% endif %}">All</a>
+        {% for value, label in status_choices %}
+        <a href="{% url 'dashboard' %}?status={{ value }}{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}" class="filter-tab {% if status_filter == value %}active{% endif %}">{{ label }}</a>
+        {% endfor %}
+      </div>
+
+      <form method="get" action="{% url 'dashboard' %}" class="search-form">
+        {% if status_filter %}
+        <input type="hidden" name="status" value="{{ status_filter }}">
+        {% endif %}
+        <div class="search-input-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" name="q" value="{{ search_query }}" class="form-control search-input" placeholder="Search client, project, or CR-001...">
+        </div>
+        {% if search_query %}
+        <a href="{% url 'dashboard' %}{% if status_filter %}?status={{ status_filter }}{% endif %}" class="btn btn-ghost btn-sm">Clear</a>
+        {% endif %}
+      </form>
+    </div>
+
+    {% if requests %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Request ID</th>
+            <th>Client</th>
+            <th>Project</th>
+            <th class="text-right">Additional Cost</th>
+            <th>Timeline</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for req in requests %}
+          <tr>
+            <td>
+              <a href="{% url 'edit_request' req.pk %}" class="ref-pill">{{ req.reference }}</a>
+            </td>
+            <td>
+              <div class="cell-primary">{{ req.client_name }}</div>
+              <div class="cell-sub">{{ req.title }}</div>
+            </td>
+            <td class="cell-muted">{{ req.project_name }}</td>
+            <td class="text-right tabular cell-amount">{{ req.total_amount|inr }}</td>
+            <td class="cell-muted">{{ req.additional_days|days_label }}</td>
+            <td>
+              <span class="status-badge status-{{ req.status }}">
+                <span class="status-dot" aria-hidden="true"></span>
+                {{ req.get_status_display }}
+              </span>
+              {% if req.decided_at %}
+              <div class="cell-timestamp">{{ req.decided_at|date:"M j, g:i A" }}</div>
+              {% endif %}
+            </td>
+            <td class="cell-muted nowrap">{{ req.created_at|date:"M j, Y" }}</td>
+            <td class="text-right">
+              <div class="row-actions">
+                {% if req.status == 'draft' %}
+                  <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+                  <form method="post" action="{% url 'publish_request' req.pk %}" class="inline-form" data-confirm-submit="Publish {{ req.reference }} for {{ req.total_amount|inr }}? Published requests cannot be edited.">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="dashboard">
+                    <button type="submit" class="btn btn-primary btn-sm">Publish</button>
+                  </form>
+                {% elif req.status == 'pending' %}
+                  <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">View</a>
+                  <button type="button" class="btn btn-ghost btn-sm" data-copy-value="{{ req.urls.approval_url }}" data-copy-label="Approval link copied for {{ req.reference }}">Copy link</button>
+                {% else %}
+                  <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">View</a>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% elif has_any_requests %}
+    <div class="empty-state empty-state-compact">
+      <h3>No matching change requests</h3>
+      <p>Try adjusting your status filter or search query.</p>
+      <a href="{% url 'dashboard' %}" class="btn btn-secondary">Clear filters</a>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+      </div>
+      <h2>No change requests yet</h2>
+      <p>Connect ScopeLock to your Claude account using MCP and send your first client request. Drafts appear here automatically for review and publishing.</p>
+
+      <div class="empty-setup-box">
+        <div class="field-group">
+          <label class="field-label" for="empty-mcp-url">Remote MCP URL</label>
+          <div class="copy-row">
+            <input id="empty-mcp-url" type="text" class="form-control mono" value="{{ mcp_url }}" readonly>
+            <button type="button" class="btn btn-secondary" data-copy-target="empty-mcp-url" data-copy-label="MCP URL copied">Copy URL</button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="empty-sample-prompt">Try this prompt in Claude</label>
+          <textarea id="empty-sample-prompt" class="form-control form-textarea prompt-box" rows="3" readonly>{{ sample_prompt }}</textarea>
+        </div>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-secondary" data-copy-target="empty-sample-prompt" data-copy-label="Sample prompt copied">Copy sample prompt</button>
+          <button type="button" class="btn btn-primary" data-open-modal="claude-modal">View setup guide</button>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
