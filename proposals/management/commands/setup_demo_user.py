@@ -1,65 +1,35 @@
-"""Non-interactive command to create or update the ScopeLock evaluator demo user."""
+"""Backwards-compatible alias delegating to `ensure_demo_user`."""
 
 import os
 
-from django.conf import settings
-from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management import call_command
+from django.core.management.base import BaseCommand
 
 
 class Command(BaseCommand):
-    help = "Create or update the dedicated ScopeLock demo workspace account from environment variables."
+    help = "Create or update the dedicated ScopeLock demo workspace account (alias for ensure_demo_user)."
 
     def add_arguments(self, parser) -> None:
-        parser.add_argument(
-            "--username",
-            default="",
-            help="Demo username (defaults to DEMO_USERNAME env var or 'demo').",
-        )
-        parser.add_argument(
-            "--password",
-            default="",
-            help="Demo password (defaults to DEMO_PASSWORD env var; never printed to logs).",
-        )
+        parser.add_argument("--username", default="", help="Optional override for DEMO_USERNAME.")
+        parser.add_argument("--password", default="", help="Optional override for DEMO_PASSWORD.")
         parser.add_argument(
             "--skip-if-missing-password",
             action="store_true",
-            help="Exit cleanly with a warning if DEMO_PASSWORD is not configured (useful during initial builds).",
+            help="Skip without error when DEMO_PASSWORD is not configured.",
         )
 
     def handle(self, *args, **options) -> None:
-        username = (options["username"] or settings.DEMO_USERNAME or "demo").strip()
         password = options["password"] or os.environ.get("DEMO_PASSWORD", "")
-
-        if not username:
-            raise CommandError("Demo username cannot be empty.")
-
-        if not password:
-            if options["skip_if_missing_password"]:
-                self.stdout.write(
-                    self.style.WARNING(
-                        f"DEMO_PASSWORD is not set; skipping demo user provisioning for '{username}'."
-                    )
-                )
-                return
-            raise CommandError(
-                "DEMO_PASSWORD is not set. Set DEMO_PASSWORD in your environment or pass --password."
+        if options["skip_if_missing_password"] and (not password or not password.strip()):
+            self.stdout.write(
+                self.style.WARNING("DEMO_PASSWORD is not set; skipping demo user provisioning.")
             )
+            return
 
-        user_model = get_user_model()
-        user, created = user_model.objects.get_or_create(
-            username=username,
-            defaults={
-                "first_name": "ScopeLock",
-                "last_name": "Demo",
-                "email": "",
-                "is_staff": False,
-                "is_superuser": False,
-            },
+        call_command(
+            "ensure_demo_user",
+            username=options["username"],
+            password=options["password"],
+            stdout=self.stdout,
+            stderr=self.stderr,
         )
-        user.set_password(password)
-        user.is_active = True
-        user.save()
-
-        action = "Created" if created else "Updated"
-        self.stdout.write(self.style.SUCCESS(f"{action} demo workspace user '{username}'."))

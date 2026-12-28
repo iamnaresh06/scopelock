@@ -515,7 +515,7 @@ Using the included `render.yaml` Blueprint (or manually configuring the **ScopeL
   ```bash
   bash build.sh
   ```
-  (`build.sh` uses Linux LF line endings, `set -o errexit`, and runs `python -m pip install -r requirements.txt`, `collectstatic --noinput`, `migrate --noinput`, and `setup_demo_user --skip-if-missing-password`.)
+  (`build.sh` uses Linux LF line endings, `set -o errexit`, and runs `python -m pip install -r requirements.txt`, `collectstatic --noinput`, `migrate --noinput`, and `ensure_demo_user`.)
 - **Start Command:**
   ```bash
   uvicorn config.asgi:application --host 0.0.0.0 --port $PORT
@@ -529,7 +529,7 @@ Using the included `render.yaml` Blueprint (or manually configuring the **ScopeL
 - **`rpds-py` / Python version mismatch**: Ensure Render uses Python **`3.12.6`** (configured via `.python-version` and `PYTHON_VERSION`).
 - **`ImproperlyConfigured: DATABASE_URL environment variable must be set`**: Production mode (`DEBUG=False` or `RENDER=true`) intentionally refuses to fall back to ephemeral SQLite. Paste your Neon PostgreSQL connection string into `DATABASE_URL` on Render (`sslmode=require` is preserved and enforced automatically).
 - **Build script fails with `\r` error**: `build.sh` must use LF line endings (not Windows CRLF).
-- **`DEMO_PASSWORD is not set` warning during build**: Set `DEMO_PASSWORD` in Render's Environment tab and trigger a redeploy (or run `python manage.py setup_demo_user` in the Render Shell).
+- **`DEMO_PASSWORD is not set` / `DEMO_USERNAME is not set` build error**: `build.sh` runs `python manage.py ensure_demo_user`, which fails fast if either variable is missing and never logs passwords. Set both in Render's Environment tab and trigger a redeploy.
 - **WhiteNoise / static files 404**: Confirm `DEBUG=False` and `build.sh` runs `python manage.py collectstatic --noinput`.
 - **MCP `421 Misdirected Request`**: Verify `ALLOWED_HOSTS` (or `RENDER_EXTERNAL_HOSTNAME`) matches the exact Render domain serving `/mcp`.
 

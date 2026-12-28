@@ -228,7 +228,7 @@ def get_demo_owner():
     except user_model.DoesNotExist as exc:
         raise ServiceError(
             f"Demo workspace user '{username}' does not exist. "
-            "Run 'python manage.py setup_demo_user' before accepting MCP requests."
+            "Run 'python manage.py ensure_demo_user' before accepting MCP requests."
         ) from exc
 
 

@@ -636,3 +636,120 @@ class MCPProtocolIntegrationTests(TransactionTestCase):
         created = User.objects.get(username="eval_demo")
         self.assertTrue(created.check_password("eval-strong-password-123"))
         self.assertFalse(created.is_superuser)
+
+
+class DemoAuthenticationAndCommandTests(TestCase):
+    """Comprehensive tests for `ensure_demo_user`, password hashing, and login sessions."""
+
+    def _run_ensure(self, env_overrides: dict[str, str]):
+        from io import StringIO
+        from django.core.management import call_command
+
+        out = StringIO()
+        with unittest.mock.patch.dict("os.environ", env_overrides, clear=False):
+            call_command("ensure_demo_user", stdout=out)
+        return out.getvalue()
+
+    def test_creates_demo_account_hashed_idempotent_and_never_logs_password(self) -> None:
+        from django.contrib.auth import authenticate
+
+        secret = "SuperSecretDemoPass!987"
+        output_1 = self._run_ensure({"DEMO_USERNAME": "demo_eval", "DEMO_PASSWORD": secret})
+        self.assertIn("Demo account created successfully.", output_1)
+        self.assertIn("Demo account authentication verified successfully.", output_1)
+        self.assertNotIn(secret, output_1)
+
+        user = User.objects.get(username="demo_eval")
+        self.assertNotEqual(user.password, secret)
+        self.assertTrue(user.password.startswith("pbkdf2_"))
+        self.assertTrue(user.check_password(secret))
+        self.assertTrue(user.is_active)
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(authenticate(username="demo_eval", password=secret).pk, user.pk)
+
+        # Re-running is idempotent and does not duplicate users.
+        output_2 = self._run_ensure({"DEMO_USERNAME": "demo_eval", "DEMO_PASSWORD": secret})
+        self.assertIn("Demo account already exists.", output_2)
+        self.assertEqual(User.objects.filter(username="demo_eval").count(), 1)
+        self.assertNotIn(secret, output_2)
+
+    def test_syncs_changed_password_repairs_plaintext_and_preserves_records(self) -> None:
+        self._run_ensure({"DEMO_USERNAME": "demo_eval", "DEMO_PASSWORD": "InitialPassword!1"})
+        user = User.objects.get(username="demo_eval")
+        req = services.create_change_request(
+            owner=user,
+            client_name="KeepMe Corp",
+            project_name="Portal",
+            title="Preserve Test",
+            items=[{"name": "Feature", "description": "Kept", "price": 5000}],
+            additional_days=2,
+        )
+
+        # Simulate stale/corrupted plaintext password and inactive flag.
+        user.password = "plaintext-not-hashed"
+        user.is_active = False
+        user.save(update_fields=["password", "is_active"])
+
+        new_secret = "UpdatedPassword!2"
+        output = self._run_ensure({"DEMO_USERNAME": "demo_eval", "DEMO_PASSWORD": new_secret})
+        self.assertIn("Demo account updated successfully.", output)
+        self.assertNotIn(new_secret, output)
+
+        user.refresh_from_db()
+        self.assertTrue(user.is_active)
+        self.assertTrue(user.check_password(new_secret))
+        self.assertEqual(ChangeRequest.objects.get(pk=req.pk).owner_id, user.pk)
+
+    def test_protects_privileged_and_unrelated_accounts(self) -> None:
+        from django.core.management.base import CommandError
+
+        User.objects.create_superuser(username="admin_demo", email="a@example.com", password="AdminPassword!1")
+        with self.assertRaises(CommandError):
+            self._run_ensure({"DEMO_USERNAME": "admin_demo", "DEMO_PASSWORD": "NewPassword!2"})
+        admin = User.objects.get(username="admin_demo")
+        self.assertTrue(admin.check_password("AdminPassword!1"))
+
+        User.objects.create_user(
+            username="real_person",
+            email="real@example.com",
+            first_name="Real",
+            last_name="Customer",
+            password="CustomerPassword!1",
+        )
+        with self.assertRaises(CommandError):
+            self._run_ensure({"DEMO_USERNAME": "real_person", "DEMO_PASSWORD": "NewPassword!2"})
+        real = User.objects.get(username="real_person")
+        self.assertTrue(real.check_password("CustomerPassword!1"))
+
+    def test_missing_env_vars_raise_command_error(self) -> None:
+        from django.core.management.base import CommandError
+
+        with self.assertRaises(CommandError):
+            self._run_ensure({"DEMO_USERNAME": "", "DEMO_PASSWORD": "ValidPassword!1"})
+        with self.assertRaises(CommandError):
+            self._run_ensure({"DEMO_USERNAME": "demo_eval", "DEMO_PASSWORD": ""})
+        with self.assertRaises(CommandError):
+            self._run_ensure({"DEMO_USERNAME": "demo_eval", "DEMO_PASSWORD": "   "})
+
+    def test_login_flow_session_persistence_and_invalid_credentials(self) -> None:
+        secret = "LoginFlowSecret!42"
+        self._run_ensure({"DEMO_USERNAME": "demo_login", "DEMO_PASSWORD": secret})
+        client = Client()
+
+        # Invalid login stays on login page with error.
+        bad = client.post(reverse("login"), {"username": "demo_login", "password": "wrong"})
+        self.assertEqual(bad.status_code, 200)
+        self.assertContains(bad, "Invalid username or password")
+
+        # Valid login redirects to dashboard and session persists.
+        ok = client.post(reverse("login"), {"username": "demo_login", "password": secret})
+        self.assertRedirects(ok, reverse("dashboard"))
+        dash = client.get(reverse("dashboard"))
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, "demo_login")
+
+        # Demo owner used by MCP matches the authenticated account.
+        with override_settings(DEMO_USERNAME="demo_login"):
+            self.assertEqual(services.get_demo_owner().username, "demo_login")
+
