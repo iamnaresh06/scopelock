@@ -7,6 +7,7 @@ from proposals import views
 
 urlpatterns = [
     path("", views.home_view, name="home"),
+    path("favicon.ico", views.favicon_view, name="favicon"),
     path("health/", views.health_view, name="health"),
     path("login/", views.CustomLoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),

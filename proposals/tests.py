@@ -368,8 +368,26 @@ class DashboardAndEditorViewTests(TestCase):
         self.assertIsNotNone(self.req.public_token)
         self.assertIsNotNone(self.req.published_at)
 
-        # Attempting to edit a published request is rejected.
-        blocked = self.client.post(reverse("edit_request", kwargs={"pk": self.req.pk}), post_data)
+        # Re-editing a PENDING request before client decision is allowed and preserves the token.
+        new_items = list(self.req.items.all())
+        pending_update = dict(post_data)
+        pending_update["action"] = "save"
+        pending_update["items-0-id"] = str(new_items[0].pk)
+        pending_update["items-1-id"] = str(new_items[1].pk)
+        pending_update["items-2-id"] = str(new_items[2].pk)
+        pending_update["items-2-price"] = "9000.00"
+        orig_token = self.req.public_token
+        reedit_resp = self.client.post(reverse("edit_request", kwargs={"pk": self.req.pk}), pending_update)
+        self.assertRedirects(reedit_resp, reverse("edit_request", kwargs={"pk": self.req.pk}))
+
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, ChangeRequest.Status.PENDING)
+        self.assertEqual(self.req.public_token, orig_token)
+        self.assertEqual(self.req.total_amount, Decimal("17000.00"))
+
+        # Once APPROVED by client, further editing is permanently blocked.
+        services.approve_change_request(token=orig_token)
+        blocked = self.client.post(reverse("edit_request", kwargs={"pk": self.req.pk}), pending_update)
         self.assertRedirects(blocked, reverse("edit_request", kwargs={"pk": self.req.pk}))
         with self.assertRaises(services.InvalidTransitionError):
             services.update_change_request(
@@ -424,10 +442,27 @@ class PublicApprovalTests(TestCase):
         get_resp = self.client.get(url)
         self.assertEqual(get_resp.status_code, 200)
         self.assertContains(get_resp, "Approve ₹16,000")
-        self.assertEqual(get_resp["Referrer-Policy"], "no-referrer")
+        self.assertEqual(get_resp["Referrer-Policy"], "same-origin")
 
-        approve_resp = self.client.post(url, {"decision": "approve"})
-        self.assertRedirects(approve_resp, url)
+        # Verify CSRF-enforced POST succeeds with a valid same-origin HTTPS Origin header.
+        with override_settings(CSRF_TRUSTED_ORIGINS=["https://scopelock-oljd.onrender.com"], ALLOWED_HOSTS=["testserver", "scopelock-oljd.onrender.com"]):
+            csrf_client = Client(enforce_csrf_checks=True)
+            page = csrf_client.get(url, HTTP_HOST="scopelock-oljd.onrender.com", secure=True)
+            self.assertEqual(page.status_code, 200)
+            self.assertEqual(page["Referrer-Policy"], "same-origin")
+            csrf_token = page.cookies["csrftoken"].value
+            approve_resp = csrf_client.post(
+                url,
+                {"decision": "approve", "csrfmiddlewaretoken": csrf_token},
+                HTTP_HOST="scopelock-oljd.onrender.com",
+                HTTP_ORIGIN="https://scopelock-oljd.onrender.com",
+                secure=True,
+            )
+            self.assertRedirects(
+                approve_resp,
+                url,
+                fetch_redirect_response=False,
+            )
 
         published.refresh_from_db()
         self.assertEqual(published.status, ChangeRequest.Status.APPROVED)

@@ -70,7 +70,10 @@
           {% if change_request.status == 'pending' %}Awaiting Approval{% else %}{{ change_request.get_status_display }}{% endif %}
         </span>
         {% if change_request.published_at %}
-        <span class="proposal-date">Published {{ change_request.published_at|date:"F j, Y" }}</span>
+        <span class="proposal-date">
+          Published {{ change_request.published_at|date:"M j, Y" }}
+          {% if was_updated_after_publish %}&middot; Updated {{ change_request.updated_at|date:"M j, g:i A" }}{% endif %}
+        </span>
         {% endif %}
       </div>
 
@@ -97,7 +100,7 @@
     </div>
 
     <div class="proposal-section">
-      <h2 class="proposal-section-title">Feature Breakdown</h2>
+      <h2 class="proposal-section-title">What's Included</h2>
       <div class="proposal-items">
         {% for item in items %}
         <div class="proposal-item">
@@ -115,11 +118,11 @@
 
     <div class="proposal-summary-band">
       <div>
-        <span class="summary-band-label">Additional Timeline</span>
+        <span class="summary-band-label">Additional Time</span>
         <strong class="summary-band-value">{{ change_request.additional_days|days_label }}</strong>
       </div>
       <div class="text-right">
-        <span class="summary-band-label">Total Additional Amount ({{ change_request.currency }})</span>
+        <span class="summary-band-label">Total Additional Cost ({{ change_request.currency }})</span>
         <strong class="summary-band-total tabular">{{ change_request.total_amount|inr }}</strong>
       </div>
     </div>

@@ -62,9 +62,8 @@ class ChangeRequestForm(forms.ModelForm):
                     "id": "id_additional_days",
                 }
             ),
-            "currency": forms.Select(
+            "currency": forms.HiddenInput(
                 attrs={
-                    "class": "form-control",
                     "id": "id_currency",
                 }
             ),

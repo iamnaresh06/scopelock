@@ -337,7 +337,7 @@ def update_change_request(
     additional_days: int = 0,
     currency: str = "INR",
 ) -> ChangeRequest:
-    """Validate and atomically update an existing DRAFT change request owned by actor."""
+    """Validate and atomically update a DRAFT or PENDING change request owned by actor."""
     clean_client = _clean_text(client_name, field_name="client_name", label="Client name", max_length=MAX_CLIENT_NAME_LEN)
     clean_project = _clean_text(project_name, field_name="project_name", label="Project name", max_length=MAX_PROJECT_NAME_LEN)
     clean_title = _clean_text(title, field_name="title", label="Request title", max_length=MAX_TITLE_LEN)
@@ -357,8 +357,8 @@ def update_change_request(
         change_request = ChangeRequest.objects.select_for_update().get(pk=change_request_id)
         if change_request.owner_id != actor.id:
             raise PermissionServiceError("You do not have permission to edit this change request.")
-        if change_request.status != ChangeRequest.Status.DRAFT:
-            raise InvalidTransitionError("Published, approved, or declined change requests cannot be edited.")
+        if change_request.status not in (ChangeRequest.Status.DRAFT, ChangeRequest.Status.PENDING):
+            raise InvalidTransitionError("Approved or declined change requests are locked and cannot be edited.")
 
         change_request.client_name = clean_client
         change_request.project_name = clean_project

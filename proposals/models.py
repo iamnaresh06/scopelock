@@ -86,7 +86,7 @@ class ChangeRequest(models.Model):
 
     @property
     def is_editable(self) -> bool:
-        return self.status == self.Status.DRAFT
+        return self.status in (self.Status.DRAFT, self.Status.PENDING)
 
     @property
     def is_final(self) -> bool:

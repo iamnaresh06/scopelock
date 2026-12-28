@@ -18,15 +18,26 @@
     </div>
   </div>
 
-  {% if not is_editable %}
+  {% if change_request.status == 'pending' %}
+  <div class="locked-banner locked-pending">
+    <div>
+      <strong>Awaiting client decision.</strong> You can still update requirements or pricing until {{ change_request.client_name }} approves or declines &mdash; saved changes appear immediately at the same link.
+    </div>
+    {% if urls.approval_url %}
+    <div class="copy-row copy-row-compact">
+      <input id="locked-approval-url" type="text" class="form-control mono" value="{{ urls.approval_url }}" readonly>
+      <button type="button" class="btn btn-primary" data-copy-target="locked-approval-url" data-copy-label="Approval link copied">Copy Link</button>
+      <a href="{{ urls.approval_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Open Proposal</a>
+    </div>
+    {% endif %}
+  </div>
+  {% elif not is_editable %}
   <div class="locked-banner locked-{{ change_request.status }}">
     <div>
-      {% if change_request.status == 'pending' %}
-        <strong>Published &amp; awaiting client decision.</strong> This request is locked so the client reviews the exact scope you published.
-      {% elif change_request.status == 'approved' %}
+      {% if change_request.status == 'approved' %}
         <strong>Approved on {{ change_request.decided_at|date:"M j, Y \a\t g:i A" }}.</strong> This record is permanently locked at {{ change_request.total_amount|inr }}.
       {% else %}
-        <strong>Declined on {{ change_request.decided_at|date:"M j, Y \a\t g:i A" }}.</strong> This record is permanently locked for audit history.
+        <strong>Declined on {{ change_request.decided_at|date:"M j, Y \a\t g:i A" }}.</strong> This record is permanently locked for your history.
       {% endif %}
     </div>
     {% if urls.approval_url %}
@@ -42,6 +53,7 @@
   {% if is_editable %}
   <form method="post" action="{% url 'edit_request' change_request.pk %}" id="editor-form" class="editor-layout" data-dirty-watch novalidate>
     {% csrf_token %}
+    {{ form.currency }}
     <input type="hidden" name="action" id="editor-action" value="save">
 
     <div class="editor-main">
@@ -49,7 +61,13 @@
         <div class="panel-header-inline">
           <div>
             <h1 class="panel-title">Edit Change Request</h1>
-            <p class="panel-subtitle">Review and refine the draft details before publishing to your client.</p>
+            <p class="panel-subtitle">
+              {% if change_request.status == 'pending' %}
+                Update scope or pricing before your client approves or declines.
+              {% else %}
+                Review and refine the draft before sharing it with your client.
+              {% endif %}
+            </p>
           </div>
           <span class="unsaved-badge" id="unsaved-badge" hidden>Unsaved changes</span>
         </div>
@@ -84,19 +102,11 @@
           {% if form.description.errors %}<div class="field-error">{{ form.description.errors.0 }}</div>{% endif %}
         </div>
 
-        <div class="form-grid-2">
-          <div class="field-group">
-            <label class="field-label" for="{{ form.additional_days.id_for_label }}">{{ form.additional_days.label }}</label>
-            {{ form.additional_days }}
-            {% if form.additional_days.errors %}<div class="field-error">{{ form.additional_days.errors.0 }}</div>{% endif %}
-          </div>
-
-          <div class="field-group">
-            <label class="field-label" for="{{ form.currency.id_for_label }}">{{ form.currency.label }}</label>
-            {{ form.currency }}
-            <p class="field-hint">Only INR is supported in this MVP.</p>
-            {% if form.currency.errors %}<div class="field-error">{{ form.currency.errors.0 }}</div>{% endif %}
-          </div>
+        <div class="field-group" style="max-width: 260px;">
+          <label class="field-label" for="{{ form.additional_days.id_for_label }}">{{ form.additional_days.label }}</label>
+          {{ form.additional_days }}
+          <p class="field-hint">Extra working days added to the schedule (0 if unchanged).</p>
+          {% if form.additional_days.errors %}<div class="field-error">{{ form.additional_days.errors.0 }}</div>{% endif %}
         </div>
       </div>
 
@@ -201,9 +211,15 @@
             <dd>{{ change_request.currency }}</dd>
           </div>
           <div class="summary-row">
-            <dt>Publication Status</dt>
-            <dd><span class="status-badge status-draft"><span class="status-dot"></span>Draft</span></dd>
+            <dt>Status</dt>
+            <dd><span class="status-badge status-{{ change_request.status }}"><span class="status-dot"></span>{{ change_request.get_status_display }}</span></dd>
           </div>
+          {% if change_request.published_at %}
+          <div class="summary-row">
+            <dt>Published</dt>
+            <dd>{{ change_request.published_at|date:"M j, g:i A" }}</dd>
+          </div>
+          {% endif %}
           <div class="summary-row">
             <dt>Last Saved</dt>
             <dd>{{ change_request.updated_at|date:"M j, g:i A" }}</dd>
@@ -211,21 +227,36 @@
         </dl>
 
         <div class="summary-actions">
-          <button type="submit" class="btn btn-secondary btn-block" id="save-draft-btn">
-            Save Draft
-          </button>
-          <button type="button" class="btn btn-primary btn-block" id="publish-trigger-btn">
-            Publish &amp; Copy Link
-          </button>
+          {% if change_request.status == 'pending' %}
+            <button type="submit" class="btn btn-primary btn-block" id="save-draft-btn">
+              Save Changes
+            </button>
+            {% if urls.approval_url %}
+            <button type="button" class="btn btn-secondary btn-block" data-copy-value="{{ urls.approval_url }}" data-copy-label="Approval link copied">Copy Approval Link</button>
+            <a href="{{ urls.approval_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-block">Open Public Page</a>
+            {% endif %}
+          {% else %}
+            <button type="submit" class="btn btn-secondary btn-block" id="save-draft-btn">
+              Save Draft
+            </button>
+            <button type="button" class="btn btn-primary btn-block" id="publish-trigger-btn">
+              Publish &amp; Copy Link
+            </button>
+          {% endif %}
         </div>
 
         <p class="summary-disclaimer">
-          Publishing validates and saves your latest edits, generates a secure public link, and locks this request from further editing.
+          {% if change_request.status == 'pending' %}
+            Changes update your client's approval link immediately. Once approved or declined, this request locks permanently.
+          {% else %}
+            Publishing saves your edits and generates a shareable client approval link. You can still revise it until the client responds.
+          {% endif %}
         </p>
       </div>
     </aside>
   </form>
 
+  {% if change_request.status == 'draft' %}
   <div class="modal-backdrop" id="publish-confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">
     <div class="modal modal-sm">
       <div class="modal-header">
@@ -234,7 +265,7 @@
       </div>
       <div class="modal-body">
         <p class="modal-copy">
-          Any unsaved edits will be validated and saved first. Once published for <strong id="confirm-publish-total">{{ change_request.total_amount|inr }}</strong>, this request <strong>cannot be edited</strong> so your client always reviews the exact agreed scope.
+          Any unsaved edits will be saved first and a shareable approval link will be generated for <strong id="confirm-publish-total">{{ change_request.total_amount|inr }}</strong>. You can still edit this request until the client approves or declines.
         </p>
       </div>
       <div class="modal-footer">
@@ -243,6 +274,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
   {% else %}
   <div class="editor-layout">
     <div class="editor-main">

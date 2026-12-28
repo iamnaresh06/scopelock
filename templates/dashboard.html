@@ -7,7 +7,7 @@
   <section class="page-header">
     <div>
       <h1 class="page-title">Change Requests</h1>
-      <p class="page-subtitle">Manage extra work, client approvals and additional revenue.</p>
+      <p class="page-subtitle">Track out-of-scope work, edit requests before sign-off, and collect client approvals.</p>
     </div>
     <div class="header-actions">
       <a href="{% url 'dashboard' %}" class="btn btn-secondary" data-refresh-btn title="Refresh dashboard">
@@ -24,8 +24,8 @@
   {% if just_published_req %}
   <div class="published-banner">
     <div class="published-banner-info">
-      <div class="published-banner-title">{{ just_published_req.reference }} is live and awaiting client approval</div>
-      <p class="published-banner-sub">Share this secure link with {{ just_published_req.client_name }}. No login is required to review or respond.</p>
+      <div class="published-banner-title">{{ just_published_req.reference }} is live and ready for {{ just_published_req.client_name }}</div>
+      <p class="published-banner-sub">Share this link &mdash; no login needed to review or respond. You can still edit until the client decides.</p>
     </div>
     <div class="copy-row copy-row-compact">
       <input id="banner-approval-url" type="text" class="form-control mono" value="{{ just_published_req.urls.approval_url }}" readonly>
@@ -145,14 +145,20 @@
             <td class="text-right">
               <div class="row-actions">
                 {% if req.status == 'draft' %}
-                  <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">Edit</a>
-                  <form method="post" action="{% url 'publish_request' req.pk %}" class="inline-form" data-confirm-submit="Publish {{ req.reference }} for {{ req.total_amount|inr }}? Published requests cannot be edited.">
+                  <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    Edit
+                  </a>
+                  <form method="post" action="{% url 'publish_request' req.pk %}" class="inline-form" data-confirm-submit="Publish {{ req.reference }} for {{ req.total_amount|inr }}? You can still edit it until the client approves or declines.">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="dashboard">
                     <button type="submit" class="btn btn-primary btn-sm">Publish</button>
                   </form>
                 {% elif req.status == 'pending' %}
-                  <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">View</a>
+                  <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    Edit
+                  </a>
                   <button type="button" class="btn btn-ghost btn-sm" data-copy-value="{{ req.urls.approval_url }}" data-copy-label="Approval link copied for {{ req.reference }}">Copy link</button>
                 {% else %}
                   <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">View</a>

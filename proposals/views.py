@@ -38,11 +38,19 @@ def _get_mcp_url() -> str:
     return f"{settings.APP_BASE_URL.rstrip('/')}/mcp"
 
 
-def _mark_no_store(response: HttpResponse, *, no_referrer: bool = False) -> HttpResponse:
+def _mark_no_store(response: HttpResponse, *, same_origin_referrer: bool = False) -> HttpResponse:
     response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    if no_referrer:
-        response["Referrer-Policy"] = "no-referrer"
+    if same_origin_referrer:
+        # Use same-origin (not no-referrer) so browsers send Origin on same-origin
+        # CSRF-protected POST forms while still hiding the token from external sites.
+        response["Referrer-Policy"] = "same-origin"
     return response
+
+
+@require_GET
+def favicon_view(request: HttpRequest) -> HttpResponse:
+    """Return 204 for /favicon.ico requests (inline SVG icon is defined in base.html)."""
+    return HttpResponse(status=204)
 
 
 def home_view(request: HttpRequest) -> HttpResponse:
@@ -141,11 +149,12 @@ def edit_request_view(request: HttpRequest, pk: int) -> HttpResponse:
         if not is_editable:
             messages.error(
                 request,
-                "Published, approved, or declined change requests are locked and cannot be edited.",
+                "Approved or declined change requests are permanently locked and cannot be edited.",
             )
             return redirect("edit_request", pk=change_request.pk)
 
         action = (request.POST.get("action") or "save").strip().lower()
+        was_pending = change_request.status == ChangeRequest.Status.PENDING
         form = ChangeRequestForm(request.POST, instance=change_request)
         formset = ChangeRequestItemFormSet(request.POST, instance=change_request, prefix="items")
 
@@ -177,21 +186,27 @@ def edit_request_view(request: HttpRequest, pk: int) -> HttpResponse:
                     currency=form.cleaned_data["currency"],
                 )
 
-                if action == "publish":
+                if action == "publish" and not was_pending:
                     services.publish_change_request(
                         change_request_id=updated.pk,
                         actor=request.user,
                     )
                     messages.success(
                         request,
-                        f"{updated.reference} has been published. Copy the approval link below to share with your client.",
+                        f"{updated.reference} is published! Share the approval link below with {updated.client_name}.",
                     )
                     return redirect(f"{reverse('edit_request', kwargs={'pk': updated.pk})}?published=1")
 
-                messages.success(
-                    request,
-                    f"Saved draft {updated.reference}. Total updated to {services.format_inr(updated.total_amount)}.",
-                )
+                if was_pending:
+                    messages.success(
+                        request,
+                        f"Updated {updated.reference} to {services.format_inr(updated.total_amount)}. Your client's approval link shows the latest version immediately.",
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f"Saved draft {updated.reference}. Total updated to {services.format_inr(updated.total_amount)}.",
+                    )
                 return redirect("edit_request", pk=updated.pk)
 
             except services.ServiceError as exc:
@@ -256,7 +271,13 @@ def approval_view(request: HttpRequest, token: str) -> HttpResponse:
 
     if change_request is None or change_request.status == ChangeRequest.Status.DRAFT:
         response = render(request, "approval.html", {"invalid_link": True}, status=404)
-        return _mark_no_store(response, no_referrer=True)
+        return _mark_no_store(response, same_origin_referrer=True)
+
+    was_updated_after_publish = bool(
+        change_request.published_at
+        and change_request.updated_at
+        and (change_request.updated_at - change_request.published_at).total_seconds() > 2
+    )
 
     if request.method == "POST":
         decision = (request.POST.get("decision") or "").strip().lower()
@@ -279,13 +300,17 @@ def approval_view(request: HttpRequest, token: str) -> HttpResponse:
                     "invalid_link": False,
                     "change_request": change_request,
                     "items": list(change_request.items.all()),
+                    "was_updated_after_publish": was_updated_after_publish,
                 }
-                return _mark_no_store(render(request, "approval.html", context, status=400), no_referrer=True)
+                return _mark_no_store(
+                    render(request, "approval.html", context, status=400),
+                    same_origin_referrer=True,
+                )
         except services.InvalidTransitionError as exc:
             messages.warning(request, exc.message)
         except ChangeRequest.DoesNotExist:
             response = render(request, "approval.html", {"invalid_link": True}, status=404)
-            return _mark_no_store(response, no_referrer=True)
+            return _mark_no_store(response, same_origin_referrer=True)
         except services.ServiceError as exc:
             messages.error(request, exc.message)
 
@@ -295,5 +320,6 @@ def approval_view(request: HttpRequest, token: str) -> HttpResponse:
         "invalid_link": False,
         "change_request": change_request,
         "items": list(change_request.items.all()),
+        "was_updated_after_publish": was_updated_after_publish,
     }
-    return _mark_no_store(render(request, "approval.html", context), no_referrer=True)
+    return _mark_no_store(render(request, "approval.html", context), same_origin_referrer=True)

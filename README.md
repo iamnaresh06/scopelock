@@ -80,7 +80,7 @@ Implemented in this MVP:
 - **Draft Creation Tool (`create_change_request`)**: Typed Pydantic input validation, strict `Decimal` pricing verification, server-side total calculation, atomic database persistence, and structured URLs returned to Claude. Cannot auto-publish.
 - **Authenticated Freelancer Dashboard (`/dashboard/`)**: Built-in Django authentication, live database-aggregated KPIs (`Approved Value`, `Pending Value`, `Draft Requests`, `Approved Requests`), status filtering, search (by client, project, title, or `CR-001` reference), quick publish actions, and copyable approval links.
 - **Dynamic Request Editor (`/requests/<id>/edit/`)**: ModelForm + inline formset editor with add/remove line items, live client-side INR formatting, dirty-state tracking, authoritative server-side recalculation, and save-before-publish confirmation modal.
-- **Public Client Approval Page (`/approve/<token>/`)**: Unguessable 256-bit URL-safe token link requiring no client login, professional proposal layout, confirmation dialog before recording a decision, `no-referrer` and `no-store` headers, and immutable terminal states (`Approved` / `Declined`).
+- **Public Client Approval Page (`/approve/<token>/`)**: Unguessable 256-bit URL-safe token link requiring no client login, professional proposal layout, confirmation dialog before recording a decision, `same-origin` referrer policy (keeping CSRF origin validation working while hiding the token from external sites), `no-store` cache control, and immutable terminal states (`Approved` / `Declined`).
 - **Lifecycle Enforcement**: Strict backend transition guards (`DRAFT → PENDING → APPROVED | DECLINED`), `select_for_update()` row locking against concurrent decisions, and edit locking once published.
 - **In-App Onboarding & Commercial Framing**: Interactive **Connect Claude** modal (dynamic MCP URL, copy button, 9-step guide, sample prompt) and **Pricing** modal clearly labeling **In MVP** vs. **Planned** features.
 - **Production Readiness**: WhiteNoise static serving (`CompressedManifestStaticFilesStorage`), Neon PostgreSQL support via `dj-database-url` + `psycopg[binary]`, `/health/` endpoint, non-interactive `setup_demo_user` management command, and `render.yaml` deployment blueprint.
@@ -131,10 +131,10 @@ stateDiagram-v2
 
 Business rules enforced in `proposals/services.py`:
 
-- Only `DRAFT` requests can be edited.
+- `DRAFT` and `PENDING` requests can be edited by the owner before a client decision (edits to a `PENDING` request preserve the approval link and appear immediately to the client).
 - Only `DRAFT` requests can transition to `PENDING`.
-- `PENDING` requests lock their content and can transition once to either `APPROVED` or `DECLINED`.
-- `APPROVED` and `DECLINED` requests are immutable through normal application operations.
+- `PENDING` requests can transition once to either `APPROVED` or `DECLINED`.
+- `APPROVED` and `DECLINED` requests are permanently locked and immutable through normal application operations.
 - Totals are always recomputed server-side from positive `Decimal` line-item prices; client- or Claude-supplied totals are ignored.
 - Simultaneous approval/decline requests are guarded by `transaction.atomic()` and `select_for_update()`.
 
@@ -591,7 +591,7 @@ Implemented controls:
 - Django built-in authentication protects `/dashboard/`, `/requests/<id>/edit/`, and `/requests/<id>/publish/`.
 - Strict ownership checks (`owner=request.user`) return `404` for unauthorized IDs.
 - Public approval links use 256-bit `secrets.token_urlsafe(32)` tokens — never sequential IDs.
-- Approval responses send `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+- Approval responses send `Referrer-Policy: same-origin` and `Cache-Control: no-store`.
 - All state-changing actions use CSRF-protected `POST` requests.
 - Django auto-escaping protects against XSS; ORM parameterized queries protect against SQL injection.
 - Authoritative server-side `Decimal` validation and recalculation ignore manipulated client totals.
