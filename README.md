@@ -505,26 +505,39 @@ Prepared for **zero-cost deployment** using **GitHub + Render Free Web Service +
 
 ### Step 3: Deploy on Render
 
-Using the included `render.yaml` Blueprint (or manually creating a Web Service):
+Using the included `render.yaml` Blueprint (or manually configuring the **ScopeLock** Web Service):
 
-- **Runtime:** Python 3.12.6
+- **Service Name:** `ScopeLock` (expected Render URL: `https://scopelock.onrender.com`, MCP URL: `https://scopelock.onrender.com/mcp` — always verify the exact URL shown in Render)
+- **Runtime:** Python `3.12.6` (pinned via both `.python-version` and `PYTHON_VERSION` — required because `rpds-py==2026.12.2` needs Python `>=3.12`)
+- **Root Directory:** *(leave blank — repo root)*
 - **Plan:** Free
 - **Build Command:**
   ```bash
-  pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput && python manage.py setup_demo_user --skip-if-missing-password
+  bash build.sh
   ```
+  (`build.sh` uses Linux LF line endings, `set -o errexit`, and runs `python -m pip install -r requirements.txt`, `collectstatic --noinput`, `migrate --noinput`, and `setup_demo_user --skip-if-missing-password`.)
 - **Start Command:**
   ```bash
   uvicorn config.asgi:application --host 0.0.0.0 --port $PORT
   ```
 - **Health Check Path:** `/health/`
-- **Environment Variables:** set `DEBUG=False`, a strong random `SECRET_KEY`, `DATABASE_URL` (Neon URL), `APP_BASE_URL` (`https://<service>.onrender.com`), `ALLOWED_HOSTS` (`<service>.onrender.com`), `CSRF_TRUSTED_ORIGINS` (`https://<service>.onrender.com`), `DEMO_USERNAME`, and `DEMO_PASSWORD`.
+- **Environment Variables:** set `DEBUG=False`, a strong random `SECRET_KEY`, `DATABASE_URL` (Neon URL), `APP_BASE_URL` (`https://<your-render-hostname>`), `ALLOWED_HOSTS` (`<your-render-hostname>`), `CSRF_TRUSTED_ORIGINS` (`https://<your-render-hostname>`), `DEMO_USERNAME`, `DEMO_PASSWORD`, and `PYTHON_VERSION=3.12.6`.
+
+### Linux Compatibility & Common Deployment Troubleshooting
+
+- **`No matching distribution found for pywin32==312`**: `requirements.txt` now guards Windows-only packages with `; sys_platform == "win32"` (`pywin32==312` and `colorama==0.4.6`) so local Windows installs keep working while Linux builds skip them cleanly. Do not overwrite `requirements.txt` with an unfiltered `pip freeze`.
+- **`rpds-py` / Python version mismatch**: Ensure Render uses Python **`3.12.6`** (configured via `.python-version` and `PYTHON_VERSION`).
+- **`ImproperlyConfigured: DATABASE_URL environment variable must be set`**: Production mode (`DEBUG=False` or `RENDER=true`) intentionally refuses to fall back to ephemeral SQLite. Paste your Neon PostgreSQL connection string into `DATABASE_URL` on Render (`sslmode=require` is preserved and enforced automatically).
+- **Build script fails with `\r` error**: `build.sh` must use LF line endings (not Windows CRLF).
+- **`DEMO_PASSWORD is not set` warning during build**: Set `DEMO_PASSWORD` in Render's Environment tab and trigger a redeploy (or run `python manage.py setup_demo_user` in the Render Shell).
+- **WhiteNoise / static files 404**: Confirm `DEBUG=False` and `build.sh` runs `python manage.py collectstatic --noinput`.
+- **MCP `421 Misdirected Request`**: Verify `ALLOWED_HOSTS` (or `RENDER_EXTERNAL_HOSTNAME`) matches the exact Render domain serving `/mcp`.
 
 ### Step 4: Verify Production Deployment
 
-- Visit `https://<service>.onrender.com/health/` → expect `{"status": "ok"}`.
-- Visit `https://<service>.onrender.com/login/` → confirm styled login page loads via WhiteNoise.
-- Connect `https://<service>.onrender.com/mcp` in Claude.ai and run the acceptance scenario.
+- Visit `https://<your-render-hostname>/health/` → expect `{"status": "ok"}`.
+- Visit `https://<your-render-hostname>/login/` → confirm styled login page loads via WhiteNoise.
+- Connect `https://<your-render-hostname>/mcp` in Claude.ai and run the acceptance scenario.
 
 > **Cold-start note:** Render Free services spin down after inactivity. The first request after sleep can take ~30–60 seconds to wake up. Warm the URL before a live pitch or evaluator test.
 

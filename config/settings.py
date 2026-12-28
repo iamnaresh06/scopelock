@@ -32,6 +32,7 @@ def _get_list(name: str, default: list[str] | None = None) -> list[str]:
 
 
 DEBUG = _get_bool("DEBUG", default=False)
+IS_RENDER = _get_bool("RENDER", default=False)
 
 SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
 if not SECRET_KEY:
@@ -121,13 +122,23 @@ ASGI_APPLICATION = "config.asgi.application"
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 if DATABASE_URL:
-    DATABASES = {
-        "default": dj_database_url.parse(
-            DATABASE_URL,
-            conn_max_age=0,
-            conn_health_checks=True,
-        )
-    }
+    db_config = dj_database_url.parse(
+        DATABASE_URL,
+        conn_max_age=0,
+        conn_health_checks=True,
+    )
+    if (
+        db_config.get("ENGINE") == "django.db.backends.postgresql"
+        and (not DEBUG or IS_RENDER)
+    ):
+        options = db_config.setdefault("OPTIONS", {})
+        options.setdefault("sslmode", "require")
+    DATABASES = {"default": db_config}
+elif not DEBUG or IS_RENDER:
+    raise ImproperlyConfigured(
+        "DATABASE_URL environment variable must be set when DEBUG=False or running on Render. "
+        "SQLite fallback is disabled in production."
+    )
 else:
     DATABASES = {
         "default": {
