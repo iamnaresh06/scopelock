@@ -788,3 +788,83 @@ class DemoAuthenticationAndCommandTests(TestCase):
         with override_settings(DEMO_USERNAME="demo_login"):
             self.assertEqual(services.get_demo_owner().username, "demo_login")
 
+    def test_login_page_has_password_visibility_toggle(self) -> None:
+        resp = Client().get(reverse("login"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'data-toggle-password="id_password"')
+
+    def test_delete_draft_and_pending_allowed_but_finalized_blocked(self) -> None:
+        owner = User.objects.create_user(username="del_owner", password="owner-password-123")
+        other = User.objects.create_user(username="del_other", password="other-password-123")
+
+        draft = services.create_change_request(
+            owner=owner,
+            client_name="Delete Draft Co",
+            project_name="Site",
+            title="Unwanted Draft",
+            items=[{"name": "Extra", "description": "", "price": 2000}],
+            additional_days=1,
+        )
+        pending = services.create_change_request(
+            owner=owner,
+            client_name="Delete Pending Co",
+            project_name="Site",
+            title="Unwanted Pending",
+            items=[{"name": "Extra", "description": "", "price": 3000}],
+            additional_days=2,
+        )
+        pending = services.publish_change_request(change_request_id=pending.pk, actor=owner)
+        pending_token = pending.public_token
+
+        approved = services.create_change_request(
+            owner=owner,
+            client_name="Keep Approved Co",
+            project_name="Site",
+            title="Locked Approved",
+            items=[{"name": "Extra", "description": "", "price": 4000}],
+            additional_days=3,
+        )
+        approved = services.publish_change_request(change_request_id=approved.pk, actor=owner)
+        services.approve_change_request(token=approved.public_token)
+
+        declined = services.create_change_request(
+            owner=owner,
+            client_name="Keep Declined Co",
+            project_name="Site",
+            title="Locked Declined",
+            items=[{"name": "Extra", "description": "", "price": 1000}],
+            additional_days=1,
+        )
+        declined = services.publish_change_request(change_request_id=declined.pk, actor=owner)
+        services.decline_change_request(token=declined.public_token)
+
+        # Other user cannot delete.
+        c_other = Client()
+        c_other.force_login(other)
+        self.assertEqual(c_other.post(reverse("delete_request", kwargs={"pk": draft.pk})).status_code, 404)
+
+        c_owner = Client()
+        c_owner.force_login(owner)
+
+        # Draft deletes cleanly along with its items.
+        r_del_draft = c_owner.post(reverse("delete_request", kwargs={"pk": draft.pk}))
+        self.assertRedirects(r_del_draft, reverse("dashboard"))
+        self.assertFalse(ChangeRequest.objects.filter(pk=draft.pk).exists())
+        self.assertEqual(ChangeRequestItem.objects.filter(change_request_id=draft.pk).count(), 0)
+
+        # Pending deletes cleanly and invalidates its approval URL.
+        r_del_pending = c_owner.post(reverse("delete_request", kwargs={"pk": pending.pk}))
+        self.assertRedirects(r_del_pending, reverse("dashboard"))
+        self.assertFalse(ChangeRequest.objects.filter(pk=pending.pk).exists())
+        self.assertEqual(Client().get(reverse("approval", kwargs={"token": pending_token})).status_code, 404)
+
+        # Approved and declined cannot be deleted via view or service.
+        c_owner.post(reverse("delete_request", kwargs={"pk": approved.pk}))
+        c_owner.post(reverse("delete_request", kwargs={"pk": declined.pk}))
+        self.assertTrue(ChangeRequest.objects.filter(pk=approved.pk).exists())
+        self.assertTrue(ChangeRequest.objects.filter(pk=declined.pk).exists())
+        with self.assertRaises(services.InvalidTransitionError):
+            services.delete_change_request(change_request_id=approved.pk, actor=owner)
+        with self.assertRaises(services.InvalidTransitionError):
+            services.delete_change_request(change_request_id=declined.pk, actor=owner)
+

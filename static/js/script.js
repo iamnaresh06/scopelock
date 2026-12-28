@@ -101,7 +101,7 @@
     }
   }
 
-  function openConfirmDialog(title, body, confirmLabel, onConfirm) {
+  function openConfirmDialog(title, body, confirmLabel, onConfirm, isDanger) {
     const backdrop = document.createElement("div");
     backdrop.className = "modal-backdrop";
     backdrop.setAttribute("role", "dialog");
@@ -138,7 +138,7 @@
     cancelBtn.textContent = "Cancel";
     const confirmBtn = document.createElement("button");
     confirmBtn.type = "button";
-    confirmBtn.className = "btn btn-primary";
+    confirmBtn.className = "btn " + (isDanger ? "btn-danger" : "btn-primary");
     confirmBtn.textContent = confirmLabel;
     footer.appendChild(cancelBtn);
     footer.appendChild(confirmBtn);
@@ -221,21 +221,58 @@
     }
   });
 
-  // Dashboard quick-publish confirmation modal.
+  // Dashboard quick-publish & delete confirmation modals.
   document.querySelectorAll("form[data-confirm-submit]").forEach(function (form) {
     form.addEventListener("submit", function (event) {
       if (form.dataset.confirmed === "true") return;
       event.preventDefault();
       openConfirmDialog(
-        "Publish change request?",
+        form.getAttribute("data-confirm-title") || "Confirm action",
         form.getAttribute("data-confirm-submit"),
-        "Publish now",
+        form.getAttribute("data-confirm-label") || "Confirm",
         function () {
           form.dataset.confirmed = "true";
           form.submit();
-        }
+        },
+        form.getAttribute("data-confirm-danger") === "true"
       );
     });
+  });
+
+  // Password show/hide toggle on login screen.
+  document.querySelectorAll("[data-toggle-password]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const input = document.getElementById(btn.getAttribute("data-toggle-password"));
+      if (!input) return;
+      const showing = input.type === "text";
+      input.type = showing ? "password" : "text";
+      btn.setAttribute("aria-pressed", String(!showing));
+      btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+      btn.setAttribute("title", showing ? "Show password" : "Hide password");
+      const openIcon = btn.querySelector(".eye-open");
+      const offIcon = btn.querySelector(".eye-off");
+      if (openIcon) openIcon.hidden = !showing;
+      if (offIcon) offIcon.hidden = showing;
+      input.focus();
+    });
+  });
+
+  // Trim accidental whitespace from login username (never alter password).
+  const authForm = document.querySelector(".auth-form");
+  if (authForm) {
+    authForm.addEventListener("submit", function () {
+      const usernameInput = authForm.querySelector("#id_username");
+      if (usernameInput && typeof usernameInput.value === "string") {
+        usernameInput.value = usernameInput.value.trim();
+      }
+    });
+  }
+
+  // Gently auto-dismiss success/info flash alerts (keep errors & warnings visible).
+  document.querySelectorAll(".alert-success, .alert-info").forEach(function (alert) {
+    setTimeout(function () {
+      if (alert.isConnected) alert.remove();
+    }, 5500);
   });
 
   // Editor: dynamic line items, live total calculation, dirty tracking & publish modal.
@@ -255,6 +292,10 @@
     const publishModal = document.getElementById("publish-confirm-modal");
     const confirmPublishBtn = document.getElementById("confirm-publish-btn");
     const confirmPublishTotal = document.getElementById("confirm-publish-total");
+    const deleteTriggerBtn = document.getElementById("delete-trigger-btn");
+    const deleteModal = document.getElementById("delete-confirm-modal");
+    const confirmDeleteBtn = document.getElementById("confirm-delete-btn");
+    const deleteForm = document.getElementById("delete-request-form");
     const unsavedBadge = document.getElementById("unsaved-badge");
     const maxItems = addBtn ? parseInt(addBtn.getAttribute("data-max-items") || "25", 10) : 25;
 
@@ -364,13 +405,34 @@
       confirmPublishBtn.addEventListener("click", function () {
         if (actionInput) actionInput.value = "publish";
         isSubmitting = true;
+        confirmPublishBtn.disabled = true;
+        confirmPublishBtn.textContent = "Publishing...";
         closeModal(publishModal);
         editorForm.submit();
       });
     }
 
+    if (deleteTriggerBtn && deleteModal) {
+      deleteTriggerBtn.addEventListener("click", function () {
+        openModal(deleteModal);
+      });
+    }
+
+    if (confirmDeleteBtn && deleteForm) {
+      confirmDeleteBtn.addEventListener("click", function () {
+        isSubmitting = true;
+        confirmDeleteBtn.disabled = true;
+        confirmDeleteBtn.textContent = "Deleting...";
+        deleteForm.submit();
+      });
+    }
+
     editorForm.addEventListener("submit", function () {
       isSubmitting = true;
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+      }
     });
 
     window.addEventListener("beforeunload", function (event) {

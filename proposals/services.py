@@ -472,6 +472,25 @@ def decline_change_request(*, token: str) -> ChangeRequest:
     return _decide_change_request(token=token, target_status=ChangeRequest.Status.DECLINED)
 
 
+def delete_change_request(*, change_request_id: int, actor) -> str:
+    """Delete a DRAFT or PENDING change request owned by actor.
+
+    Approved and declined records are preserved as immutable client decisions.
+    Returns the deleted request's display reference (e.g. 'CR-001').
+    """
+    with transaction.atomic():
+        change_request = ChangeRequest.objects.select_for_update().get(pk=change_request_id)
+        if change_request.owner_id != actor.id:
+            raise PermissionServiceError("You do not have permission to delete this change request.")
+        if change_request.status not in (ChangeRequest.Status.DRAFT, ChangeRequest.Status.PENDING):
+            raise InvalidTransitionError(
+                "Approved or declined change requests are permanently locked and cannot be deleted."
+            )
+        reference = change_request.reference
+        change_request.delete()
+    return reference
+
+
 def get_dashboard_metrics(owner) -> dict[str, Any]:
     """Compute real-time business summary metrics from database records."""
     zero = Value(Decimal("0.00"))

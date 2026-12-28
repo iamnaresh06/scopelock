@@ -84,9 +84,10 @@
   <section class="panel">
     <div class="toolbar">
       <div class="filter-tabs" role="tablist" aria-label="Filter by status">
-        <a href="{% url 'dashboard' %}{% if search_query %}?q={{ search_query|urlencode }}{% endif %}" class="filter-tab {% if not status_filter %}active{% endif %}">All</a>
-        {% for value, label in status_choices %}
-        <a href="{% url 'dashboard' %}?status={{ value }}{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}" class="filter-tab {% if status_filter == value %}active{% endif %}">{{ label }}</a>
+        {% for tab in status_tabs %}
+        <a href="{% url 'dashboard' %}{% if tab.value %}?status={{ tab.value }}{% if search_query %}&amp;q={{ search_query|urlencode }}{% endif %}{% elif search_query %}?q={{ search_query|urlencode }}{% endif %}" class="filter-tab {% if status_filter == tab.value %}active{% endif %}">
+          {{ tab.label }} <span class="filter-count tabular">{{ tab.count }}</span>
+        </a>
         {% endfor %}
       </div>
 
@@ -149,10 +150,16 @@
                     <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                     Edit
                   </a>
-                  <form method="post" action="{% url 'publish_request' req.pk %}" class="inline-form" data-confirm-submit="Publish {{ req.reference }} for {{ req.total_amount|inr }}? You can still edit it until the client approves or declines.">
+                  <form method="post" action="{% url 'publish_request' req.pk %}" class="inline-form" data-confirm-submit="Publish {{ req.reference }} for {{ req.total_amount|inr }}? You can still edit it until the client approves or declines." data-confirm-title="Publish {{ req.reference }}?" data-confirm-label="Publish now">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="dashboard">
                     <button type="submit" class="btn btn-primary btn-sm">Publish</button>
+                  </form>
+                  <form method="post" action="{% url 'delete_request' req.pk %}" class="inline-form" data-confirm-submit="Permanently delete draft {{ req.reference }} ({{ req.client_name }})? This cannot be undone." data-confirm-title="Delete {{ req.reference }}?" data-confirm-label="Delete" data-confirm-danger="true">
+                    {% csrf_token %}
+                    <button type="submit" class="icon-btn icon-btn-danger icon-btn-sm" title="Delete proposal" aria-label="Delete {{ req.reference }}">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                    </button>
                   </form>
                 {% elif req.status == 'pending' %}
                   <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">
@@ -160,6 +167,12 @@
                     Edit
                   </a>
                   <button type="button" class="btn btn-ghost btn-sm" data-copy-value="{{ req.urls.approval_url }}" data-copy-label="Approval link copied for {{ req.reference }}">Copy link</button>
+                  <form method="post" action="{% url 'delete_request' req.pk %}" class="inline-form" data-confirm-submit="Delete pending proposal {{ req.reference }}? Its client approval link will stop working immediately." data-confirm-title="Delete {{ req.reference }}?" data-confirm-label="Delete" data-confirm-danger="true">
+                    {% csrf_token %}
+                    <button type="submit" class="icon-btn icon-btn-danger icon-btn-sm" title="Delete proposal" aria-label="Delete {{ req.reference }}">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                    </button>
+                  </form>
                 {% else %}
                   <a href="{% url 'edit_request' req.pk %}" class="btn btn-secondary btn-sm">View</a>
                 {% endif %}

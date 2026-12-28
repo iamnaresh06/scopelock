@@ -243,18 +243,48 @@
               Publish &amp; Copy Link
             </button>
           {% endif %}
+          <button type="button" class="btn btn-danger-outline btn-block" id="delete-trigger-btn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            Delete Proposal
+          </button>
         </div>
 
         <p class="summary-disclaimer">
           {% if change_request.status == 'pending' %}
             Changes update your client's approval link immediately. Once approved or declined, this request locks permanently.
           {% else %}
-            Publishing saves your edits and generates a shareable client approval link. You can still revise it until the client responds.
+            Publishing saves your edits and generates a shareable client approval link. You can still revise or delete it until the client responds.
           {% endif %}
         </p>
       </div>
     </aside>
   </form>
+
+  <form method="post" action="{% url 'delete_request' change_request.pk %}" id="delete-request-form" hidden>
+    {% csrf_token %}
+  </form>
+
+  <div class="modal-backdrop" id="delete-confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 class="modal-title" id="delete-modal-title">Delete {{ change_request.reference }}?</h2>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-copy">
+          {% if change_request.status == 'pending' %}
+            This permanently deletes <strong>{{ change_request.reference }}</strong> ({{ change_request.client_name }}). Its client approval link will stop working immediately.
+          {% else %}
+            This permanently deletes draft <strong>{{ change_request.reference }}</strong> ({{ change_request.client_name }}). This action cannot be undone.
+          {% endif %}
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirm-delete-btn">Delete Proposal</button>
+      </div>
+    </div>
+  </div>
 
   {% if change_request.status == 'draft' %}
   <div class="modal-backdrop" id="publish-confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">

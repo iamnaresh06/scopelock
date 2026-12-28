@@ -108,6 +108,13 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         req.urls = services.build_request_urls(req)  # type: ignore[attr-defined]
 
     metrics = services.get_dashboard_metrics(request.user)
+    status_tabs = [
+        {"value": "", "label": "All", "count": metrics["total_count"]},
+        {"value": ChangeRequest.Status.DRAFT.value, "label": "Draft", "count": metrics["draft_count"]},
+        {"value": ChangeRequest.Status.PENDING.value, "label": "Pending", "count": metrics["pending_count"]},
+        {"value": ChangeRequest.Status.APPROVED.value, "label": "Approved", "count": metrics["approved_count"]},
+        {"value": ChangeRequest.Status.DECLINED.value, "label": "Declined", "count": metrics["declined_count"]},
+    ]
 
     just_published_req = None
     published_pk_raw = (request.GET.get("published") or "").strip()
@@ -129,7 +136,7 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         "has_any_requests": metrics["total_count"] > 0,
         "mcp_url": _get_mcp_url(),
         "sample_prompt": SAMPLE_CLAUDE_PROMPT,
-        "status_choices": ChangeRequest.Status.choices,
+        "status_tabs": status_tabs,
         "just_published_req": just_published_req,
     }
     return _mark_no_store(render(request, "dashboard.html", context))
@@ -258,6 +265,23 @@ def publish_request_view(request: HttpRequest, pk: int) -> HttpResponse:
         messages.error(request, exc.message)
         if next_target == "dashboard":
             return redirect("dashboard")
+        return redirect("edit_request", pk=change_request.pk)
+
+
+@login_required
+@require_POST
+def delete_request_view(request: HttpRequest, pk: int) -> HttpResponse:
+    """Delete a DRAFT or PENDING change request via POST."""
+    change_request = get_object_or_404(ChangeRequest, pk=pk, owner=request.user)
+    try:
+        reference = services.delete_change_request(
+            change_request_id=change_request.pk,
+            actor=request.user,
+        )
+        messages.success(request, f"Deleted {reference}.")
+        return redirect("dashboard")
+    except services.ServiceError as exc:
+        messages.error(request, exc.message)
         return redirect("edit_request", pk=change_request.pk)
 
 
